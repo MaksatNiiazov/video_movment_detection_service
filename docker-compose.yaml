@@ -1,0 +1,66 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: video_service_app
+
+    depends_on:
+      pg:
+        condition: service_healthy
+
+    env_file:
+      - fastapi_app/.env.example
+
+    environment:
+      FASTAPI_CONFIG__DB__URL: postgresql+asyncpg://user:password@pg:5432/video_service
+
+    ports:
+      - "8000:8000"
+
+    volumes:
+      - ./fastapi_app:/app/fastapi_app:ro
+
+    command: >
+      sh -c "
+      alembic -c fastapi_app/alembic.ini upgrade head &&
+      uvicorn fastapi_app.main:app --host 0.0.0.0 --port 8000
+      "
+
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/metrics"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  pg:
+    image: postgres:16
+    container_name: video_service_pg
+    environment:
+      POSTGRES_DB: video_service
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      PGDATA: /var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 2s
+      retries: 5
+
+  adminer:
+    image: adminer
+    container_name: video_service_adminer
+    depends_on:
+      - pg
+    environment:
+      ADMINER_DEFAULT_SERVER: pg
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:
